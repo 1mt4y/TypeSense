@@ -141,7 +141,8 @@ mod windows_main {
         let enabled_now = shared.lock().is_enabled();
         let ai_now = shared.lock().config().ai.enabled;
 
-        let item_enabled = CheckMenuItem::with_id("enabled", "Corrections enabled", true, enabled_now, None);
+        let item_enabled =
+            CheckMenuItem::with_id("enabled", "Corrections enabled", true, enabled_now, None);
         let item_ai = CheckMenuItem::with_id("ai", "AI mode (Mode 2)", true, ai_now, None);
         let item_settings = MenuItem::with_id("settings", "Settings…", true, None);
         let item_folder = MenuItem::with_id("folder", "Open data folder", true, None);
@@ -260,8 +261,8 @@ mod windows_main {
         if current != *last_cfg_mtime {
             *last_cfg_mtime = current;
             if let Ok(cfg) = Config::load(&paths.config) {
-                let perso =
-                    typesense_core::load_personalization(&paths.personalization).unwrap_or_default();
+                let perso = typesense_core::load_personalization(&paths.personalization)
+                    .unwrap_or_default();
                 let mut c = shared.lock();
                 c.apply_config(cfg);
                 c.engine_mut().set_personalization(perso);
@@ -308,7 +309,11 @@ mod windows_main {
             for x in 0..N {
                 let i = (y * N + x) * 4;
                 let inset = (4..28).contains(&x) && (4..28).contains(&y);
-                let (r, g, b) = if inset { (46, 196, 182) } else { (32, 122, 116) };
+                let (r, g, b) = if inset {
+                    (46, 196, 182)
+                } else {
+                    (32, 122, 116)
+                };
                 rgba[i] = r;
                 rgba[i + 1] = g;
                 rgba[i + 2] = b;

@@ -3,6 +3,7 @@
 //! (on Windows) autostart registration and a single-instance guard.
 
 pub mod settings_ui;
+pub mod update;
 
 use std::path::PathBuf;
 
@@ -37,7 +38,10 @@ impl Paths {
 /// Initialize `tracing` with a rolling daily file in the log directory plus, in
 /// debug builds, stderr. Returns the appender guard, which must be kept alive
 /// for the lifetime of the process.
-pub fn init_logging(log_dir: &std::path::Path, level: &str) -> anyhow::Result<tracing_appender::non_blocking::WorkerGuard> {
+pub fn init_logging(
+    log_dir: &std::path::Path,
+    level: &str,
+) -> anyhow::Result<tracing_appender::non_blocking::WorkerGuard> {
     use tracing_subscriber::prelude::*;
 
     std::fs::create_dir_all(log_dir).ok();
@@ -51,7 +55,9 @@ pub fn init_logging(log_dir: &std::path::Path, level: &str) -> anyhow::Result<tr
         .with_ansi(false)
         .with_writer(non_blocking);
 
-    let registry = tracing_subscriber::registry().with(env_filter).with(file_layer);
+    let registry = tracing_subscriber::registry()
+        .with(env_filter)
+        .with(file_layer);
 
     #[cfg(debug_assertions)]
     let registry = registry.with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr));
@@ -62,7 +68,10 @@ pub fn init_logging(log_dir: &std::path::Path, level: &str) -> anyhow::Result<tr
 
 /// A JSON snapshot the daemon writes periodically so the (separate-process)
 /// settings UI can display live statistics.
-pub fn write_stats(path: &std::path::Path, snapshot: &typesense_core::StatsSnapshot) -> anyhow::Result<()> {
+pub fn write_stats(
+    path: &std::path::Path,
+    snapshot: &typesense_core::StatsSnapshot,
+) -> anyhow::Result<()> {
     let json = serde_json::to_string_pretty(snapshot)?;
     std::fs::write(path, json)?;
     Ok(())
@@ -82,8 +91,8 @@ pub mod win_integration {
     use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
     use windows::Win32::System::Registry::{
-        RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegSetValueExW, HKEY,
-        HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
+        RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
+        KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
     };
     use windows::Win32::System::Threading::CreateMutexW;
 
@@ -98,7 +107,8 @@ pub mod win_integration {
         /// instance already holds it.
         pub fn acquire() -> Option<SingleInstance> {
             unsafe {
-                let handle = CreateMutexW(None, true, w!("Global\\TypeSense_SingleInstance")).ok()?;
+                let handle =
+                    CreateMutexW(None, true, w!("Global\\TypeSense_SingleInstance")).ok()?;
                 if GetLastError() == ERROR_ALREADY_EXISTS {
                     let _ = CloseHandle(handle);
                     return None;

@@ -78,7 +78,7 @@ pub fn build_prompt(req: &AiRequest) -> String {
 /// unit-tested here so it's covered without the `llm` feature).
 #[cfg_attr(not(any(feature = "llm", test)), allow(dead_code))]
 pub(crate) fn extract_word(raw: &str) -> Option<String> {
-    let first = raw.trim().split_whitespace().next()?;
+    let first = raw.split_whitespace().next()?;
     let cleaned: String = first
         .trim_matches(|c: char| !c.is_alphabetic() && c != '\'' && c != '\u{2019}' && c != '-')
         .to_string();

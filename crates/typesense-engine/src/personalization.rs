@@ -40,8 +40,7 @@ impl Personalization {
 
     /// Define a custom replacement (`typed` is matched case-insensitively).
     pub fn add_custom(&mut self, typed: &str, output: &str) {
-        self.custom
-            .insert(typed.to_lowercase(), output.to_string());
+        self.custom.insert(typed.to_lowercase(), output.to_string());
     }
 
     pub fn remove_custom(&mut self, typed: &str) {

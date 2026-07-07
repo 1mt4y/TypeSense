@@ -47,7 +47,10 @@ impl EditIndex {
     }
 
     fn push(&mut self, variant: String, key: &str) {
-        self.deletes.entry(variant).or_default().push(key.to_string());
+        self.deletes
+            .entry(variant)
+            .or_default()
+            .push(key.to_string());
     }
 
     /// Return lexicon keys within edit distance ≤ `max_distance` of `query`.

@@ -481,7 +481,7 @@ mod tests {
             c.on_event(InputEvent::Char(ch));
         }
         c.on_event(InputEvent::Navigation); // caret moved; buffer reset
-        // Space now sees an empty word → no correction.
+                                            // Space now sees an empty word → no correction.
         assert!(c.on_event(InputEvent::WordBreak(' ')).is_none());
     }
 

@@ -235,7 +235,11 @@ impl Engine {
 
         // learned words matching this key.
         for (w, f) in self.perso.learned_matching(&key) {
-            let source = if w == lower { Source::Exact } else { Source::Learned };
+            let source = if w == lower {
+                Source::Exact
+            } else {
+                Source::Learned
+            };
             push_or_boost(&mut cands, w, f, source);
         }
 
@@ -247,7 +251,10 @@ impl Engine {
         }
 
         // 5) typo / edit-distance — only for invalid, long-enough tokens.
-        if self.config.enable_typos && !original_valid && lower.chars().count() >= self.config.typo_min_len {
+        if self.config.enable_typos
+            && !original_valid
+            && lower.chars().count() >= self.config.typo_min_len
+        {
             for k in self.edit_index.lookup(&key) {
                 if k == key {
                     continue; // same key already covered by diacritics
@@ -512,7 +519,9 @@ mod tests {
         // a few lexicon lookups. We assert a very loose bound (avg < 1 ms) so
         // the test is robust across CI hardware; real timings are microseconds.
         let e = Engine::new();
-        let words = ["ca", "ete", "cest", "alle", "cote", "bonjour", "hoome", "je"];
+        let words = [
+            "ca", "ete", "cest", "alle", "cote", "bonjour", "hoome", "je",
+        ];
         let iters = 5_000;
         let start = std::time::Instant::now();
         let mut sink = 0usize;

@@ -13,17 +13,17 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, GetKeyboardState, SendInput, ToUnicodeEx, GetKeyboardLayout, INPUT, INPUT_0,
+    GetKeyState, GetKeyboardLayout, GetKeyboardState, SendInput, ToUnicodeEx, INPUT, INPUT_0,
     INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VIRTUAL_KEY,
     VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_INSERT, VK_LEFT,
     VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId,
-    PostThreadMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, HC_ACTION, HHOOK,
-    KBDLLHOOKSTRUCT, MSG, WH_KEYBOARD_LL, WINEVENT_OUTOFCONTEXT,
-    WINEVENT_SKIPOWNPROCESS, WM_KEYDOWN, WM_QUIT, WM_SYSKEYDOWN, EVENT_OBJECT_FOCUS,
-    EVENT_SYSTEM_FOREGROUND,
+    PostThreadMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx,
+    EVENT_OBJECT_FOCUS, EVENT_SYSTEM_FOREGROUND, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, MSG,
+    WH_KEYBOARD_LL, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_KEYDOWN, WM_QUIT,
+    WM_SYSKEYDOWN,
 };
 
 use crate::{SharedController, INJECT_SIGNATURE};
@@ -142,7 +142,9 @@ fn translate(kb: &KBDLLHOOKSTRUCT) -> Option<InputEvent> {
     let vk = VIRTUAL_KEY(kb.vkCode as u16);
 
     // Modifier chords (Ctrl/Alt/Win + key) are commands, not text: invalidate.
-    if modifier_down(VK_CONTROL) || modifier_down(VK_MENU) || modifier_down(VK_LWIN)
+    if modifier_down(VK_CONTROL)
+        || modifier_down(VK_MENU)
+        || modifier_down(VK_LWIN)
         || modifier_down(VK_RWIN)
     {
         return Some(InputEvent::Chord);
@@ -205,7 +207,8 @@ pub fn apply_action(action: &Action) {
 /// delimiter — sending Space/Tab/Enter as real virtual keys (so e.g. Enter
 /// actually "sends" in chat apps) and everything else as Unicode.
 fn inject(action: &Action) {
-    let mut inputs: Vec<INPUT> = Vec::with_capacity(action.backspaces * 2 + action.insert.len() * 2 + 2);
+    let mut inputs: Vec<INPUT> =
+        Vec::with_capacity(action.backspaces * 2 + action.insert.len() * 2 + 2);
 
     for _ in 0..action.backspaces {
         inputs.push(key_vk(VK_BACK, false));
@@ -236,13 +239,20 @@ fn inject(action: &Action) {
             inputs.len()
         );
     } else {
-        debug!("injected {} backspaces + '{}'", action.backspaces, action.insert);
+        debug!(
+            "injected {} backspaces + '{}'",
+            action.backspaces, action.insert
+        );
     }
 }
 
 /// Build a keyboard INPUT for a virtual key press/release, tagged as ours.
 fn key_vk(vk: VIRTUAL_KEY, up: bool) -> INPUT {
-    let flags = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
+    let flags = if up {
+        KEYEVENTF_KEYUP
+    } else {
+        KEYBD_EVENT_FLAGS(0)
+    };
     INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {

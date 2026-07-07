@@ -103,7 +103,9 @@ fn best_form(rest_key: &str, rest_raw: &str, lex: &Lexicon) -> Option<(String, f
 fn starts_with_vowel_or_h(s: &str) -> bool {
     matches!(
         s.chars().next(),
-        Some('a' | 'e' | 'i' | 'o' | 'u' | 'y' | 'h' | 'é' | 'è' | 'ê' | 'à' | 'â' | 'î' | 'ô' | 'û')
+        Some(
+            'a' | 'e' | 'i' | 'o' | 'u' | 'y' | 'h' | 'é' | 'è' | 'ê' | 'à' | 'â' | 'î' | 'ô' | 'û'
+        )
     )
 }
 

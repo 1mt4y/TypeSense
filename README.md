@@ -18,10 +18,19 @@ lhomme  → l'homme
 
 ## Status
 
-Early development. The **correction engine is complete and fully tested**
-(38 passing tests, ~microsecond latency). The Windows integration layer, tray UI,
-and installer are under active construction — see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-and the task list.
+All four crates are implemented and the workspace is green:
+
+| Crate | What | Validation |
+|-------|------|-----------|
+| `typesense-engine` | French correction engine | 39 tests, ~µs latency (Linux/Windows) |
+| `typesense-core` | buffer, config, learning, Mode-2 seam | 35 tests (Linux/Windows) |
+| `typesense-platform` | Windows hook + injection | type-checked for `x86_64-pc-windows-msvc` |
+| `typesense-app` | tray daemon + egui settings | daemon cross-checked; settings builds/runs on Linux |
+
+Packaging (WiX MSI, GitHub Actions CI, optional self-updater) is in place. The
+Windows GUI/hook behavior needs on-device testing — development and CI validate
+the pure logic on Linux and cross-check the Windows crates. See
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Highlights
 
@@ -64,7 +73,15 @@ cargo test -p typesense-engine -p typesense-core
 cargo check -p typesense-platform --target x86_64-pc-windows-msvc
 
 # Build the full app (on Windows):
-cargo build --release
+cargo build --release            # → target/release/typesense.exe + typesense-settings.exe
+
+# Optional features:
+cargo build --release --features llm       # local llama.cpp Mode-2 backend (needs a C++ toolchain)
+cargo build --release --features updater   # self-update from GitHub Releases
+
+# Build the MSI installer (on Windows):
+cargo install cargo-wix
+cargo wix                        # → target/wix/TypeSense-<version>-x86_64.msi
 ```
 
 ## Configuration

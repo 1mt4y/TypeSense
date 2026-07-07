@@ -13,7 +13,7 @@ use typesense_engine::EngineConfig;
 use crate::CoreError;
 
 /// Top-level configuration, serialized to TOML.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub general: General,
@@ -126,18 +126,6 @@ impl Default for Advanced {
     }
 }
 
-impl Default for Config {
-    fn default() -> Self {
-        Config {
-            general: General::default(),
-            correction: Correction::default(),
-            ai: Ai::default(),
-            apps: Apps::default(),
-            advanced: Advanced::default(),
-        }
-    }
-}
-
 impl Config {
     /// Load from `path`, or return defaults if the file does not exist.
     pub fn load(path: &Path) -> Result<Config, CoreError> {
@@ -174,12 +162,13 @@ impl Config {
 
     /// Project the correction settings onto the engine's config.
     pub fn to_engine_config(&self) -> EngineConfig {
-        let mut ec = EngineConfig::default();
-        ec.enable_diacritics = self.correction.diacritics;
-        ec.enable_elision = self.correction.elision;
-        ec.enable_typos = self.correction.typos;
-        ec.min_confidence = self.correction.min_confidence;
-        ec
+        EngineConfig {
+            enable_diacritics: self.correction.diacritics,
+            enable_elision: self.correction.elision,
+            enable_typos: self.correction.typos,
+            min_confidence: self.correction.min_confidence,
+            ..EngineConfig::default()
+        }
     }
 
     /// True if corrections should be suppressed for the given foreground app.

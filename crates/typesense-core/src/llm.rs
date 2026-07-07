@@ -60,9 +60,7 @@ impl LlamaProvider {
 
         let guard = self.inner.lock().expect("llama mutex poisoned");
         let ctx_params = LlamaContextParams::default();
-        let mut ctx = guard
-            .model
-            .new_context(&guard.backend, ctx_params)?;
+        let mut ctx = guard.model.new_context(&guard.backend, ctx_params)?;
 
         let tokens = guard.model.str_to_token(prompt, AddBos::Always)?;
         let mut batch = LlamaBatch::new(tokens.len().max(self.max_tokens) + 8, 1);
@@ -111,4 +109,3 @@ impl AiProvider for LlamaProvider {
         }
     }
 }
-

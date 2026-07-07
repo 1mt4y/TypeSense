@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="windows-1252"?>
+<!--
+  WiX v3 installer for TypeSense, driven by cargo-wix:
+
+      cargo install cargo-wix
+      cargo build --release
+      cargo wix            # produces target/wix/TypeSense-<version>-x86_64.msi
+
+  Installs the daemon + settings binaries, a Start-Menu folder, and starts the
+  daemon. Launch-at-login is managed by the app itself (HKCU Run key), so it is
+  not duplicated here.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product
+      Id="*"
+      Name="TypeSense"
+      UpgradeCode="6F3E2C4A-9B1D-4E7A-8C2F-1A2B3C4D5E6F"
+      Manufacturer="TypeSense contributors"
+      Language="1033"
+      Codepage="1252"
+      Version="$(var.Version)">
+
+    <Package
+        Id="*"
+        Keywords="Installer"
+        Description="TypeSense — French autocorrect for physical keyboards"
+        Manufacturer="TypeSense contributors"
+        InstallerVersion="450"
+        Languages="1033"
+        Compressed="yes"
+        InstallScope="perMachine"
+        SummaryCodepage="1252" />
+
+    <MajorUpgrade
+        Schedule="afterInstallInitialize"
+        DowngradeErrorMessage="A newer version of TypeSense is already installed." />
+
+    <Media Id="1" Cabinet="media1.cab" EmbedCab="yes" DiskPrompt="CD-ROM #1" />
+    <Property Id="DiskPrompt" Value="TypeSense Installation" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="APPLICATIONFOLDER" Name="TypeSense">
+          <Component Id="DaemonExe" Guid="A1111111-1111-4111-8111-111111111111" Win64="yes">
+            <File Id="typesense.exe"
+                  Name="typesense.exe"
+                  Source="target\release\typesense.exe"
+                  KeyPath="yes" />
+          </Component>
+          <Component Id="SettingsExe" Guid="A2222222-2222-4222-8222-222222222222" Win64="yes">
+            <File Id="typesense_settings.exe"
+                  Name="typesense-settings.exe"
+                  Source="target\release\typesense-settings.exe"
+                  KeyPath="yes" />
+          </Component>
+          <Component Id="Licenses" Guid="A3333333-3333-4333-8333-333333333333" Win64="yes">
+            <File Id="LICENSE_MIT" Name="LICENSE-MIT.txt" Source="LICENSE-MIT" KeyPath="yes" />
+            <File Id="LICENSE_APACHE" Name="LICENSE-APACHE.txt" Source="LICENSE-APACHE" />
+          </Component>
+        </Directory>
+      </Directory>
+
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ApplicationProgramsFolder" Name="TypeSense">
+          <Component Id="StartMenuShortcuts" Guid="A4444444-4444-4444-8444-444444444444">
+            <Shortcut Id="SettingsShortcut"
+                      Name="TypeSense Settings"
+                      Description="Configure TypeSense"
+                      Target="[APPLICATIONFOLDER]typesense-settings.exe"
+                      WorkingDirectory="APPLICATIONFOLDER" />
+            <Shortcut Id="DaemonShortcut"
+                      Name="Start TypeSense"
+                      Description="Start the TypeSense background daemon"
+                      Target="[APPLICATIONFOLDER]typesense.exe"
+                      WorkingDirectory="APPLICATIONFOLDER" />
+            <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
+            <RegistryValue Root="HKCU" Key="Software\TypeSense"
+                           Name="installed" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+
+    <Feature Id="MainProgram" Title="TypeSense" Level="1" ConfigurableDirectory="APPLICATIONFOLDER">
+      <ComponentRef Id="DaemonExe" />
+      <ComponentRef Id="SettingsExe" />
+      <ComponentRef Id="Licenses" />
+      <ComponentRef Id="StartMenuShortcuts" />
+    </Feature>
+
+    <!-- Start the daemon at the end of a successful install. -->
+    <Property Id="WixShellExecTarget" Value="[APPLICATIONFOLDER]typesense.exe" />
+    <CustomAction Id="LaunchDaemon" BinaryKey="WixCA" DllEntry="WixShellExec"
+                  Impersonate="yes" Return="asyncNoWait" />
+    <InstallExecuteSequence>
+      <Custom Action="LaunchDaemon" After="InstallFinalize">NOT Installed</Custom>
+    </InstallExecuteSequence>
+
+    <!-- Add a branded icon by dropping wix\typesense.ico here and restoring the
+         <Icon>/ARPPRODUCTICON elements. -->
+    <Property Id="ARPHELPLINK" Value="https://github.com/tmi21/TypeSense" />
+    <WixVariable Id="WixUILicenseRtf" Value="wix\license.rtf" />
+    <UIRef Id="WixUI_InstallDir" />
+    <Property Id="WIXUI_INSTALLDIR" Value="APPLICATIONFOLDER" />
+  </Product>
+</Wix>

@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # Fast, hermetic checks on Linux: the engine and core are platform-independent
+  # and hold the bulk of the logic + tests.
+  linux:
+    name: Lint & test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy (engine + core)
+        run: cargo clippy -p typesense-engine -p typesense-core -- -D warnings
+      - name: Test (engine + core)
+        run: cargo test -p typesense-engine -p typesense-core
+
+  # Type-check the Windows-only crates from Linux, exactly as done in development.
+  windows-crosscheck:
+    name: Cross-check Windows target (from Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo check (windows-msvc)
+        run: cargo check --workspace --target x86_64-pc-windows-msvc
+
+  # Real Windows build + tests, and the release binaries as artifacts.
+  windows:
+    name: Build & test (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test (engine + core)
+        run: cargo test -p typesense-engine -p typesense-core
+      - name: Build release
+        run: cargo build --release --bin typesense --bin typesense-settings
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: typesense-windows
+          path: |
+            target/release/typesense.exe
+            target/release/typesense-settings.exe
+
+  # Build the MSI installer on tagged releases.
+  installer:
+    name: Build MSI
+    runs-on: windows-latest
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-wix
+        run: cargo install cargo-wix
+      - name: Build release
+        run: cargo build --release --bin typesense --bin typesense-settings
+      - name: Build MSI
+        run: cargo wix --no-build --nocapture
+      - name: Upload MSI
+        uses: actions/upload-artifact@v4
+        with:
+          name: typesense-msi
+          path: target/wix/*.msi

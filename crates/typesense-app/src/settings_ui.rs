@@ -41,7 +41,8 @@ impl SettingsApp {
     /// Load current config + personalization from disk.
     pub fn load(paths: Paths) -> Self {
         let config = Config::load(&paths.config).unwrap_or_default();
-        let perso = typesense_core::load_personalization(&paths.personalization).unwrap_or_default();
+        let perso =
+            typesense_core::load_personalization(&paths.personalization).unwrap_or_default();
         let stats = crate::read_stats(&paths.stats);
         SettingsApp {
             paths,
@@ -67,7 +68,9 @@ impl SettingsApp {
                 return;
             }
         }
-        if let Err(e) = typesense_core::save_personalization(&self.paths.personalization, &self.perso) {
+        if let Err(e) =
+            typesense_core::save_personalization(&self.paths.personalization, &self.perso)
+        {
             self.status = format!("Error saving dictionary: {e}");
             return;
         }
@@ -94,34 +97,56 @@ impl SettingsApp {
 
     fn general_tab(&mut self, ui: &mut egui::Ui) {
         ui.checkbox(&mut self.config.general.enabled, "Enable corrections");
-        ui.checkbox(&mut self.config.general.autostart, "Launch at Windows startup");
+        ui.checkbox(
+            &mut self.config.general.autostart,
+            "Launch at Windows startup",
+        );
         ui.horizontal(|ui| {
             ui.label("Language:");
             egui::ComboBox::from_id_salt("language")
                 .selected_text(&self.config.general.language)
                 .show_ui(ui, |ui| {
                     ui.selectable_value(&mut self.config.general.language, "fr".into(), "Français");
-                    ui.selectable_value(&mut self.config.general.language, "en".into(), "English (soon)");
+                    ui.selectable_value(
+                        &mut self.config.general.language,
+                        "en".into(),
+                        "English (soon)",
+                    );
                 });
         });
     }
 
     fn correction_tab(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(&mut self.config.correction.diacritics, "Diacritic restoration (ete → été)");
-        ui.checkbox(&mut self.config.correction.elision, "Elision (cest → c'est)");
-        ui.checkbox(&mut self.config.correction.typos, "Typo correction (hoome → homme)");
+        ui.checkbox(
+            &mut self.config.correction.diacritics,
+            "Diacritic restoration (ete → été)",
+        );
+        ui.checkbox(
+            &mut self.config.correction.elision,
+            "Elision (cest → c'est)",
+        );
+        ui.checkbox(
+            &mut self.config.correction.typos,
+            "Typo correction (hoome → homme)",
+        );
         ui.checkbox(
             &mut self.config.correction.undo_reverts_and_learns,
             "Backspace after a correction reverts it and never corrects it again",
         );
         ui.horizontal(|ui| {
             ui.label("Minimum confidence to auto-apply:");
-            ui.add(egui::Slider::new(&mut self.config.correction.min_confidence, 0.0..=1.0));
+            ui.add(egui::Slider::new(
+                &mut self.config.correction.min_confidence,
+                0.0..=1.0,
+            ));
         });
     }
 
     fn ai_tab(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(&mut self.config.ai.enabled, "Enable Mode 2 (local AI) for ambiguous words");
+        ui.checkbox(
+            &mut self.config.ai.enabled,
+            "Enable Mode 2 (local AI) for ambiguous words",
+        );
         ui.label("Runs off the typing hot path; only consulted when the dictionary is unsure.");
         ui.horizontal(|ui| {
             ui.label("Local model (GGUF):");
@@ -134,7 +159,10 @@ impl SettingsApp {
     }
 
     fn apps_tab(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(&mut self.config.apps.skip_password_fields, "Skip password fields");
+        ui.checkbox(
+            &mut self.config.apps.skip_password_fields,
+            "Skip password fields",
+        );
         ui.separator();
         ui.label("Applications where corrections are disabled (executable name):");
         let mut remove: Option<usize> = None;
@@ -152,7 +180,10 @@ impl SettingsApp {
         ui.horizontal(|ui| {
             ui.text_edit_singleline(&mut self.new_ignored);
             if ui.button("Add").clicked() && !self.new_ignored.trim().is_empty() {
-                self.config.apps.ignored.push(self.new_ignored.trim().to_string());
+                self.config
+                    .apps
+                    .ignored
+                    .push(self.new_ignored.trim().to_string());
                 self.new_ignored.clear();
             }
         });
@@ -182,7 +213,8 @@ impl SettingsApp {
                     && !self.custom_from.trim().is_empty()
                     && !self.custom_to.trim().is_empty()
                 {
-                    self.perso.add_custom(self.custom_from.trim(), self.custom_to.trim());
+                    self.perso
+                        .add_custom(self.custom_from.trim(), self.custom_to.trim());
                     self.custom_from.clear();
                     self.custom_to.clear();
                 }
@@ -190,7 +222,11 @@ impl SettingsApp {
 
             ui.separator();
             ui.heading("Learned words");
-            let learned: Vec<String> = self.perso.learned_words().map(|(w, _)| w.to_string()).collect();
+            let learned: Vec<String> = self
+                .perso
+                .learned_words()
+                .map(|(w, _)| w.to_string())
+                .collect();
             for w in &learned {
                 ui.horizontal(|ui| {
                     ui.label(w);
