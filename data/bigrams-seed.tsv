@@ -1,0 +1,71 @@
+# TypeSense seed bigrams — prev_word <TAB> current_word <TAB> weight
+# `weight` is a multiplier applied to a candidate's base score when it follows
+# `prev_word`. >1 boosts, <1 penalizes. Unlisted pairs default to 1.0 (neutral),
+# so ranking falls back to raw frequency. All forms are lowercased & accented.
+#
+# This seed is deliberately small and high-confidence; a full n-gram table built
+# from a French corpus can be dropped in at runtime for broader coverage.
+
+# côté / côte / cote disambiguation
+à	côté	5.0
+de	côté	3.0
+du	côté	3.0
+ce	côté	2.5
+la	côte	4.0
+sur	côte	2.0
+la	cote	1.5
+
+# été (season/participle) after auxiliaries & determiners
+a	été	4.0
+as	été	3.0
+avait	été	3.0
+avais	été	3.0
+ont	été	3.0
+ait	été	2.5
+l'	été	3.5
+en	été	2.0
+cet	été	3.0
+
+# past participle "allé" after être auxiliaries
+suis	allé	4.0
+es	allé	3.5
+est	allé	3.5
+sommes	allés	3.0
+suis	allée	2.5
+
+# tâche vs tache
+la	tâche	3.0
+une	tâche	2.5
+cette	tâche	2.5
+
+# mûr / mur
+un	mur	2.0
+le	mur	2.5
+bien	mûr	3.0
+trop	mûr	2.5
+
+# sûr / sur
+bien	sûr	5.0
+pas	sûr	3.0
+es	sûr	3.0
+suis	sûr	3.0
+sur	le	2.0
+sur	la	2.0
+
+# subject-verb agreement: "tu es" (not "tu est"); "je suis"
+tu	es	6.0
+tu	as	5.0
+tu	étais	3.0
+il	est	4.0
+elle	est	4.0
+on	est	4.0
+je	suis	6.0
+ils	sont	4.0
+elles	sont	4.0
+nous	sommes	4.0
+vous	êtes	4.0
+
+# où vs ou after common lead-ins that ask location
+d'	où	3.0
+là	où	3.0
+par	où	3.0

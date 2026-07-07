@@ -1,0 +1,20 @@
+/target
+**/*.rs.bk
+Cargo.lock.orig
+
+# Downloaded / generated model & data artifacts (kept out of git; fetched by build/setup)
+/models/*.gguf
+/data/*.bin
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Build/installer output
+/dist
+/wix/*.wixobj
+/wix/*.wixpdb
+*.msi

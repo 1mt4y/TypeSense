@@ -1,0 +1,45 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/typesense-engine",
+    "crates/typesense-core",
+    "crates/typesense-platform",
+    "crates/typesense-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+authors = ["TypeSense contributors"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/tmi21/TypeSense"
+description = "Smartphone-style French autocorrect for physical keyboards on Windows"
+
+[workspace.dependencies]
+# Internal crates
+typesense-engine = { path = "crates/typesense-engine" }
+typesense-core = { path = "crates/typesense-core" }
+typesense-platform = { path = "crates/typesense-platform" }
+
+# Shared third-party
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+thiserror = "1"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+directories = "5"
+parking_lot = "0.12"
+crossbeam-channel = "0.5"
+unicode-normalization = "0.1"
+
+# Release profile: optimize the always-running daemon for size + speed.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
