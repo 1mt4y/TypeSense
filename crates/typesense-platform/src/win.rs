@@ -194,6 +194,13 @@ fn translate_char(vk: u32, scan: u32) -> Option<char> {
     char::from_u32(buf[0] as u32)
 }
 
+/// Inject an [`Action`] from outside the hook callback (e.g. the daemon thread
+/// applying an async Mode-2 refinement). `SendInput` is thread-agnostic and our
+/// events are tagged, so the hook ignores them.
+pub fn apply_action(action: &Action) {
+    inject(action);
+}
+
 /// Perform an [`Action`]: emit backspaces, then the corrected body, then the
 /// delimiter — sending Space/Tab/Enter as real virtual keys (so e.g. Enter
 /// actually "sends" in chat apps) and everything else as Unicode.

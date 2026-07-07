@@ -34,7 +34,7 @@ pub const INJECT_SIGNATURE: usize = 0x5459_5045;
 mod win;
 
 #[cfg(windows)]
-pub use win::{run, stop};
+pub use win::{apply_action, run, stop};
 
 /// Non-Windows stub so the workspace builds and tests run on other platforms.
 #[cfg(not(windows))]
@@ -45,3 +45,8 @@ pub fn run(_controller: SharedController) -> anyhow::Result<()> {
 /// Non-Windows stub.
 #[cfg(not(windows))]
 pub fn stop() {}
+
+/// Inject an [`Action`] (backspaces + text) outside the hook — used to apply an
+/// asynchronous Mode-2 refinement from the daemon thread. No-op off Windows.
+#[cfg(not(windows))]
+pub fn apply_action(_action: &typesense_core::Action) {}

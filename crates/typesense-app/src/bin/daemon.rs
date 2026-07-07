@@ -29,7 +29,7 @@ mod windows_main {
 
     use parking_lot::Mutex;
     use tracing::{error, info, warn};
-    use typesense_core::{Config, Controller};
+    use typesense_core::{AiProvider, AiWorker, Config, Controller, NoopProvider};
     use typesense_platform::SharedController;
 
     use typesense_app::win_integration::{set_autostart, SingleInstance};
@@ -75,6 +75,10 @@ mod windows_main {
         load_extra_lexicon(&mut controller, &config);
         let shared: SharedController = Arc::new(Mutex::new(controller));
 
+        // Spawn the Mode-2 worker (inert NoopProvider unless the `llm` feature
+        // is built and a model is configured).
+        let worker = AiWorker::spawn(make_provider(&config));
+
         // Start the input thread (hook + injection).
         let input_ctrl = shared.clone();
         let input_thread = std::thread::spawn(move || {
@@ -84,7 +88,7 @@ mod windows_main {
         });
 
         // Run the tray + message loop on this thread until Quit.
-        if let Err(e) = run_tray(&shared, &paths) {
+        if let Err(e) = run_tray(&shared, &paths, &worker) {
             error!("tray loop error: {e}");
         }
 
@@ -94,6 +98,25 @@ mod windows_main {
         persist_perso(&shared, &paths);
         info!("TypeSense stopped");
         Ok(())
+    }
+
+    /// Choose the Mode-2 provider. Without the `llm` feature, or without a
+    /// configured/loadable model, this is a no-op provider (Mode 2 stays inert).
+    fn make_provider(config: &Config) -> Box<dyn AiProvider> {
+        #[cfg(feature = "llm")]
+        {
+            if config.ai.enabled && !config.ai.model_path.is_empty() {
+                match typesense_core::LlamaProvider::load(&config.ai.model_path, 8) {
+                    Ok(p) => {
+                        info!("loaded local AI model: {}", config.ai.model_path);
+                        return Box::new(p);
+                    }
+                    Err(e) => warn!("could not load AI model, Mode 2 disabled: {e}"),
+                }
+            }
+        }
+        let _ = config;
+        Box::new(NoopProvider)
     }
 
     fn load_extra_lexicon(controller: &mut Controller, config: &Config) {
@@ -110,7 +133,11 @@ mod windows_main {
         }
     }
 
-    fn run_tray(shared: &SharedController, paths: &Paths) -> anyhow::Result<()> {
+    /// Timer ids for the message loop.
+    const TIMER_AI: usize = 1;
+    const TIMER_HOUSEKEEPING: usize = 2;
+
+    fn run_tray(shared: &SharedController, paths: &Paths, worker: &AiWorker) -> anyhow::Result<()> {
         let enabled_now = shared.lock().is_enabled();
         let ai_now = shared.lock().config().ai.enabled;
 
@@ -138,9 +165,11 @@ mod windows_main {
             .build()?;
 
         let menu_rx = MenuEvent::receiver();
-        // 1 Hz timer drives periodic housekeeping (stats + hot-reload).
+        // Fast timer (150 ms) drives async AI polling; slow timer (1 s) drives
+        // housekeeping (stats snapshot + config hot-reload).
         unsafe {
-            SetTimer(HWND::default(), 1, 1000, None);
+            SetTimer(HWND::default(), TIMER_AI, 150, None);
+            SetTimer(HWND::default(), TIMER_HOUSEKEEPING, 1000, None);
         }
         let mut last_cfg_mtime = mtime(&paths.config);
 
@@ -155,7 +184,11 @@ mod windows_main {
                 DispatchMessageW(&msg);
             }
             if msg.message == WM_TIMER {
-                periodic(shared, paths, &mut last_cfg_mtime);
+                match msg.wParam.0 {
+                    TIMER_AI => pump_ai(shared, worker),
+                    TIMER_HOUSEKEEPING => periodic(shared, paths, &mut last_cfg_mtime),
+                    _ => {}
+                }
             }
             while let Ok(ev) = menu_rx.try_recv() {
                 match ev.id.as_ref() {
@@ -188,6 +221,25 @@ mod windows_main {
             }
         }
         Ok(())
+    }
+
+    /// Async Mode-2 pump: submit any queued job and apply finished refinements
+    /// as silent second corrections (the controller's generation guard rejects
+    /// stale results).
+    fn pump_ai(shared: &SharedController, worker: &AiWorker) {
+        // Submit a pending job produced by the last uncertain correction.
+        let job = shared.lock().take_pending_ai();
+        if let Some(job) = job {
+            worker.submit(job);
+        }
+        // Apply any results the worker has finished.
+        while let Some((job, refinement)) = worker.try_recv() {
+            let action = shared.lock().apply_ai(job, refinement);
+            if let Some(action) = action {
+                typesense_platform::apply_action(&action);
+                info!("applied Mode-2 refinement: {}", action.insert.trim_end());
+            }
+        }
     }
 
     /// Periodic housekeeping: publish stats and hot-reload edited config.

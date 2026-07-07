@@ -7,6 +7,13 @@ authors.workspace = true
 license.workspace = true
 description = "Shadow buffer, configuration, learning store, and orchestration for TypeSense"
 
+[features]
+default = []
+# Enables the local llama.cpp Mode-2 provider. Off by default so the core has
+# no C++ toolchain dependency and always builds on CI. Requires the llama.cpp
+# build prerequisites on the host.
+llm = ["dep:llama-cpp-2", "dep:anyhow"]
+
 [dependencies]
 typesense-engine = { workspace = true }
 serde = { workspace = true }
@@ -16,3 +23,7 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 directories = { workspace = true }
 unicode-normalization = { workspace = true }
+
+# Optional Mode-2 backend (see the `llm` feature).
+llama-cpp-2 = { version = "0.1.54", optional = true }
+anyhow = { workspace = true, optional = true }

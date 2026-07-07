@@ -15,6 +15,11 @@ path = "src/bin/daemon.rs"
 name = "typesense-settings"
 path = "src/bin/settings.rs"
 
+[features]
+default = []
+# Build the daemon with the local llama.cpp Mode-2 backend (forwards to core).
+llm = ["typesense-core/llm"]
+
 [dependencies]
 typesense-engine = { workspace = true }
 typesense-core = { workspace = true }

@@ -10,16 +10,23 @@
 //! how to handle undo/reject, buffer invalidation, per-app suppression — is unit
 //! tested without a Windows box (see the tests at the bottom).
 
+mod ai;
 mod buffer;
 mod config;
 mod stats;
 mod store;
 
+pub use ai::{build_prompt, AiJob, AiProvider, AiRefinement, AiRequest, AiWorker, NoopProvider};
 pub use buffer::ShadowBuffer;
 pub use config::{Advanced, Ai, Apps, Config, Correction, General};
 pub use stats::{Stats, StatsSnapshot};
 pub use store::{load as load_personalization, save as save_personalization};
 pub use typesense_engine::{Correction as EngineCorrection, Engine, Personalization, Source};
+
+#[cfg(feature = "llm")]
+mod llm;
+#[cfg(feature = "llm")]
+pub use llm::LlamaProvider;
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -98,6 +105,11 @@ pub struct Controller {
     unknown_counts: HashMap<String, u32>,
     /// Set when personalization changed and should be persisted.
     perso_dirty: bool,
+    /// Monotonic buffer generation; bumped on any state change that would make a
+    /// pending async AI refinement stale (nav/focus/backspace/correction).
+    generation: u64,
+    /// A Mode-2 job produced by the last uncertain correction, awaiting submit.
+    pending_ai: Option<AiJob>,
 }
 
 impl Controller {
@@ -118,7 +130,46 @@ impl Controller {
             active_app: None,
             unknown_counts: HashMap::new(),
             perso_dirty: false,
+            generation: 0,
+            pending_ai: None,
         }
+    }
+
+    fn bump_gen(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+    }
+
+    /// Take the pending Mode-2 job (if the last correction was uncertain and AI
+    /// is enabled) so the caller can submit it to an [`AiWorker`].
+    pub fn take_pending_ai(&mut self) -> Option<AiJob> {
+        self.pending_ai.take()
+    }
+
+    /// Apply an async refinement as a silent second correction — but only if it
+    /// is still safe: the buffer generation matches the job, the corrected word
+    /// is still the last committed word, and the user hasn't started the next
+    /// one. Returns an [`Action`] to inject, or `None` if the result is stale.
+    pub fn apply_ai(&mut self, job: AiJob, refinement: AiRefinement) -> Option<Action> {
+        if job.generation != self.generation {
+            return None; // something changed since we submitted
+        }
+        if !self.buffer.current_word().is_empty() {
+            return None; // user already started the next word
+        }
+        if self.buffer.prev_word() != Some(job.request.applied.as_str()) {
+            return None; // the corrected word is no longer where we left it
+        }
+        if refinement.corrected == job.request.applied {
+            return None; // model agreed with Mode 1
+        }
+        self.stats.record_ai();
+        self.buffer.replace_last_committed(&refinement.corrected);
+        self.bump_gen();
+        Some(Action {
+            backspaces: job.request.applied.chars().count() + 1, // word + delimiter
+            insert: format!("{}{}", refinement.corrected, job.delim),
+            swallow: false, // nothing to swallow; this is a spontaneous redo
+        })
     }
 
     /// Merge an additional runtime lexicon (e.g. Lexique 3.83) into the engine.
@@ -141,6 +192,7 @@ impl Controller {
         if self.active_app != exe {
             self.active_app = exe;
             self.buffer.reset(); // new app → stale caret
+            self.bump_gen();
         }
     }
     pub fn config(&self) -> &Config {
@@ -195,6 +247,7 @@ impl Controller {
                 }
             }
             self.buffer.backspace();
+            self.bump_gen();
             return None;
         }
 
@@ -209,6 +262,7 @@ impl Controller {
             }
             InputEvent::Navigation | InputEvent::Chord | InputEvent::FocusChanged => {
                 self.buffer.reset();
+                self.bump_gen();
                 None
             }
             InputEvent::WordBreak(delim) => self.on_word_break(delim),
@@ -244,8 +298,23 @@ impl Controller {
                 self.stats.record_correction(dt);
                 let backspaces = word.chars().count();
                 let insert = format!("{}{}", corr.corrected, delim);
+                // Context (words before the one we just corrected) for Mode 2.
+                let prev_words: Vec<String> = self.buffer.recent(3).to_vec();
                 self.buffer.set_current(&corr.corrected);
                 self.buffer.commit_word();
+                self.bump_gen();
+                // Queue an async AI refinement when Mode 1 is unsure and AI is on.
+                if corr.needs_ai && self.config.ai.enabled {
+                    self.pending_ai = Some(AiJob {
+                        generation: self.generation,
+                        delim,
+                        request: AiRequest {
+                            original: word.clone(),
+                            applied: corr.corrected.clone(),
+                            prev_words,
+                        },
+                    });
+                }
                 self.just_corrected = Some(Rejectable {
                     original: word,
                     corrected: corr.corrected,
@@ -253,6 +322,7 @@ impl Controller {
                 });
                 if newline {
                     self.buffer.reset();
+                    self.bump_gen();
                 }
                 Some(Action {
                     backspaces,
@@ -298,6 +368,7 @@ impl Controller {
         self.perso_dirty = true;
         self.stats.record_rejection();
         self.buffer.replace_last_committed(&r.original);
+        self.bump_gen();
         Action {
             backspaces: r.corrected.chars().count() + 1, // corrected word + delimiter
             insert: format!("{}{}", r.original, r.delim),
@@ -422,6 +493,73 @@ mod tests {
         }
         assert!(c.take_perso_dirty());
         assert!(c.engine().knows("kubernetes"));
+    }
+
+    // --- Mode 2 (async AI) seam ---
+
+    fn ai_controller() -> Controller {
+        let mut cfg = Config::default();
+        cfg.ai.enabled = true;
+        Controller::new(cfg, Personalization::new())
+    }
+
+    #[test]
+    fn uncertain_correction_queues_ai_job() {
+        let mut c = ai_controller();
+        // "cote" with no context is corrected to "côté" but flagged needs_ai.
+        let a = type_and_break(&mut c, "cote", ' ').expect("mode-1 correction");
+        assert_eq!(a.insert, "côté ");
+        let job = c.take_pending_ai().expect("an AI job should be queued");
+        assert_eq!(job.request.applied, "côté");
+        assert_eq!(job.request.original, "cote");
+    }
+
+    #[test]
+    fn ai_refinement_applies_when_state_unchanged() {
+        let mut c = ai_controller();
+        type_and_break(&mut c, "cote", ' ').unwrap();
+        let job = c.take_pending_ai().unwrap();
+        let refinement = AiRefinement {
+            corrected: "côte".into(),
+            confidence: 0.9,
+        };
+        let redo = c.apply_ai(job, refinement).expect("should re-correct");
+        assert_eq!(redo.insert, "côte ");
+        assert_eq!(redo.backspaces, "côté".chars().count() + 1);
+    }
+
+    #[test]
+    fn stale_ai_refinement_is_dropped_after_navigation() {
+        let mut c = ai_controller();
+        type_and_break(&mut c, "cote", ' ').unwrap();
+        let job = c.take_pending_ai().unwrap();
+        // User moves the caret before the model answers → job is stale.
+        c.on_event(InputEvent::Navigation);
+        let refinement = AiRefinement {
+            corrected: "côte".into(),
+            confidence: 0.9,
+        };
+        assert!(c.apply_ai(job, refinement).is_none());
+    }
+
+    #[test]
+    fn stale_ai_refinement_dropped_after_typing_next_word() {
+        let mut c = ai_controller();
+        type_and_break(&mut c, "cote", ' ').unwrap();
+        let job = c.take_pending_ai().unwrap();
+        c.on_event(InputEvent::Char('x')); // started the next word
+        let refinement = AiRefinement {
+            corrected: "côte".into(),
+            confidence: 0.9,
+        };
+        assert!(c.apply_ai(job, refinement).is_none());
+    }
+
+    #[test]
+    fn no_ai_job_when_ai_disabled() {
+        let mut c = controller(); // ai disabled by default
+        type_and_break(&mut c, "cote", ' ');
+        assert!(c.take_pending_ai().is_none());
     }
 
     #[test]
