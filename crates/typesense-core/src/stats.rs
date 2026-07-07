@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Rolling statistics. Cheap to update on the hot path (a push + counter bump).
 #[derive(Debug, Clone)]
@@ -74,7 +74,7 @@ impl Stats {
 }
 
 /// A point-in-time view of [`Stats`], safe to send to the UI thread.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StatsSnapshot {
     pub keystrokes: u64,
     pub corrections: u64,
