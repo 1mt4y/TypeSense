@@ -178,6 +178,14 @@ impl Engine {
         self.lexicon.len()
     }
 
+    /// Whether the engine already recognizes `word` (a valid lexicon form or a
+    /// user-learned word). Used by the frequency learner to decide when a
+    /// repeatedly-typed unknown word should be adopted.
+    pub fn knows(&self, word: &str) -> bool {
+        let lower = word.to_lowercase();
+        self.lexicon.is_valid(&lower) || self.perso.is_learned(&lower)
+    }
+
     /// Propose a correction for `word`, using `prev` (the previous word) as
     /// context. Returns `None` to leave the word unchanged.
     pub fn correct(&self, word: &str, prev: Option<&str>) -> Option<Correction> {
