@@ -1,0 +1,16 @@
+[package]
+name = "typesense-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "French autocorrect / diacritic-restoration engine (platform-independent)"
+
+[dependencies]
+serde = { workspace = true }
+unicode-normalization = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+# (none — tests are hermetic against the embedded seed data)
