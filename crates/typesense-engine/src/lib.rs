@@ -10,12 +10,16 @@
 //!
 //! 1. **Custom replacement** — exact user-defined mapping.
 //! 2. **Blocklist** — user opted this token out; never touch it.
-//! 3. **Diacritic restoration** — lexicon candidates for the deaccented key
+//! 3. **English guard** — for bilingual typists, common English words that are
+//!    not also valid French (`the`, `use`, `this`) are left untouched, so
+//!    `the` never becomes `thé` (see [`english`]). Toggleable via
+//!    [`EngineConfig::protect_english`].
+//! 4. **Diacritic restoration** — lexicon candidates for the deaccented key
 //!    (`ete → été`, `ca → ça`).
-//! 4. **Elision** — apostrophe/accent restoration for contracted forms
+//! 5. **Elision** — apostrophe/accent restoration for contracted forms
 //!    (`cest → c'est`), only when the token isn't already a valid word.
-//! 5. **Typo correction** — SymSpell distance-1 fallback for real misspellings.
-//! 6. **Contextual rescoring** — a bigram model biases candidates by the
+//! 6. **Typo correction** — SymSpell distance-1 fallback for real misspellings.
+//! 7. **Contextual rescoring** — a bigram model biases candidates by the
 //!    preceding word (`à côté` vs `la côte`, `tu es` vs `tu est`).
 //!
 //! A [`Correction`] carries a `confidence` and a `needs_ai` flag. The caller
@@ -25,6 +29,7 @@
 mod context;
 mod editdist;
 mod elision;
+mod english;
 mod lexicon;
 mod normalize;
 mod personalization;
@@ -76,6 +81,10 @@ pub struct EngineConfig {
     pub enable_diacritics: bool,
     pub enable_elision: bool,
     pub enable_typos: bool,
+    /// Leave common English words (`the`, `use`, `this`) untouched, so bilingual
+    /// typists don't get `the → thé`. Only affects tokens that aren't also valid
+    /// French words.
+    pub protect_english: bool,
     /// Minimum confidence for `correct` to return a proposal at all.
     pub min_confidence: f32,
     /// Below this confidence a returned proposal is flagged `needs_ai`.
@@ -92,6 +101,7 @@ impl Default for EngineConfig {
             enable_diacritics: true,
             enable_elision: true,
             enable_typos: true,
+            protect_english: true,
             min_confidence: 0.55,
             ai_threshold: 0.80,
             max_word_len: 40,
@@ -213,6 +223,14 @@ impl Engine {
         }
 
         let original_valid = self.lexicon.is_valid(&lower) || self.perso.is_learned(&lower);
+
+        // English guard: for bilingual typists, never French-correct a common
+        // English word (`the`, `use`, `this`) unless it's also a valid French
+        // word — which the `!original_valid` check preserves (`car`, `but`,
+        // `son` stay correctable). Deterministic and zero-latency by design.
+        if self.config.protect_english && !original_valid && english::is_common(&lower) {
+            return None;
+        }
 
         let mut cands: Vec<Cand> = Vec::new();
 
@@ -539,6 +557,47 @@ mod tests {
             per_call * 1e6
         );
         eprintln!("avg correction latency: {:.2} µs", per_call * 1e6);
+    }
+
+    // --- English guard (bilingual typists) ---
+
+    #[test]
+    fn english_words_left_untouched() {
+        // "the" would otherwise become "thé" (key `the` → `thé` in the seed).
+        assert_eq!(corrected("the", None), None);
+        assert_eq!(corrected("The", None), None);
+        assert_eq!(corrected("and", None), None);
+        assert_eq!(corrected("this", None), None);
+        assert_eq!(corrected("would", None), None);
+    }
+
+    #[test]
+    fn guard_off_restores_french_correction() {
+        // With the guard disabled, "the" is diacritic-corrected again — proving
+        // the guard (not some other rule) is what suppresses it.
+        let mut e = Engine::new();
+        let mut cfg = e.config().clone();
+        cfg.protect_english = false;
+        e.set_config(cfg);
+        assert_eq!(
+            e.correct("the", None).map(|c| c.corrected).as_deref(),
+            Some("thé")
+        );
+    }
+
+    #[test]
+    fn guard_does_not_block_valid_french_homographs() {
+        // "car" and "but" are valid in both languages: the guard must not fire
+        // (they're `original_valid`), and they're correctly left alone anyway.
+        assert_eq!(corrected("car", None), None);
+        assert_eq!(corrected("but", None), None);
+    }
+
+    #[test]
+    fn guard_does_not_block_french_diacritics() {
+        // Sanity: the headline French cases still correct with the guard on.
+        assert_eq!(corrected("ete", None).as_deref(), Some("été"));
+        assert_eq!(corrected("ca", None).as_deref(), Some("ça"));
     }
 
     #[test]

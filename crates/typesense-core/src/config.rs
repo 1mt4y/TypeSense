@@ -40,6 +40,9 @@ pub struct Correction {
     pub diacritics: bool,
     pub elision: bool,
     pub typos: bool,
+    /// Leave common English words (`the`, `use`, `this`) untouched — for people
+    /// who mix French and English. On by default.
+    pub protect_english: bool,
     /// Minimum confidence to auto-apply a correction (0..1).
     pub min_confidence: f32,
     /// If true, pressing Backspace right after a correction reverts it and
@@ -92,6 +95,7 @@ impl Default for Correction {
             diacritics: true,
             elision: true,
             typos: true,
+            protect_english: true,
             min_confidence: 0.55,
             undo_reverts_and_learns: true,
         }
@@ -166,6 +170,7 @@ impl Config {
             enable_diacritics: self.correction.diacritics,
             enable_elision: self.correction.elision,
             enable_typos: self.correction.typos,
+            protect_english: self.correction.protect_english,
             min_confidence: self.correction.min_confidence,
             ..EngineConfig::default()
         }
@@ -211,6 +216,7 @@ mod tests {
         let c: Config = toml::from_str(s).unwrap();
         assert!(!c.general.enabled);
         assert_eq!(c.correction.min_confidence, 0.55); // filled from default
+        assert!(c.correction.protect_english); // English guard on by default
         assert!(c.apps.skip_password_fields);
     }
 

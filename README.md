@@ -39,8 +39,13 @@ the pure logic on Linux and cross-check the Windows crates. See
   20 ms budget. Typing feels native.
 - **Everywhere** — a global keyboard hook, not per-app plugins.
 - **Contextual** — a bigram model disambiguates (`à côté` vs `la côte`).
-- **Two modes** — offline dictionary (default) and an optional local LLM (Mode 2)
-  that runs *off* the hot path for ambiguous cases only.
+- **Bilingual-aware** — common English words are protected, so writing English in
+  a French-first tool doesn't turn `the` into `thé` or `use` into `usé`. Toggle
+  it off per taste (Settings → Correction).
+- **Two modes** — an offline dictionary (Mode 1, the default and the whole
+  shipped experience) and an **experimental** local LLM (Mode 2) that runs *off*
+  the hot path for ambiguous cases. Mode 2 is opt-in and requires a special build
+  (see [AI mode](#ai-mode-mode-2)).
 - **Learns** — custom replacements, learned words, and "undo = never correct this
   again."
 - **Private & offline** — no network required; the local model runs on-device.
@@ -89,6 +94,38 @@ cargo wix                        # → target/wix/TypeSense-<version>-x86_64.msi
 On first run TypeSense writes `%APPDATA%\TypeSense\config.toml`. You can also
 manage everything from the tray → **Settings** window: enable/disable, language,
 ignored apps, custom dictionary, learned words, AI on/off, and latency stats.
+
+The `[correction]` section includes `protect_english = true` (the English guard
+described above) alongside the `diacritics` / `elision` / `typos` toggles.
+
+## AI mode (Mode 2)
+
+Mode 2 is an **experimental** local-LLM refinement layer, **not part of the
+default binaries**. It exists to disambiguate cases where the dictionary is
+genuinely unsure and *context* is decisive (e.g. `il a ete` → `été` vs
+`l'ete arrive` → `l'été`). It is **not** the right tool for "don't correct my
+English" — that is handled deterministically by the English guard above, with
+zero latency.
+
+Design and honest caveats:
+
+- **Off the hot path.** A local model takes 100 ms–seconds, so it can never run
+  on the synchronous <kbd>Space</kbd> press. Instead, when Mode 1 applies a
+  correction it is *unsure* about, a background worker consults the model and may
+  apply a second, silent re-correction — only if nothing has changed meanwhile
+  (a buffer-generation guard). This orchestration is fully unit-tested.
+- **Requires a special build.** The default `cargo build --release` ships Mode 2
+  *inert* (a no-op provider, no C++ dependency). To actually run a model you must
+  build with `--features llm` and point `[ai].model_path` at a local GGUF file.
+- **Not yet verified on-device.** The `llama-cpp-2` decode loop
+  (`typesense-core/src/llm.rs`) targets a moving API and has not been run against
+  a live model on Windows; treat it as the integration point to finish, not a
+  turnkey feature.
+- **GPU.** The backend loads on CPU by default (`n_gpu_layers` unset). Using a GPU
+  (e.g. an RTX A1000) additionally requires a CUDA-enabled llama.cpp build.
+
+For most users, Mode 1 + the English guard is the complete, fast, private
+experience; Mode 2 is for tinkerers and future work.
 
 ## License
 

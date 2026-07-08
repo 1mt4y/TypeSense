@@ -61,22 +61,18 @@ impl SettingsApp {
     }
 
     fn save(&mut self) {
-        match self.config.save(&self.paths.config) {
-            Ok(()) => self.status = "Saved.".into(),
-            Err(e) => {
-                self.status = format!("Error saving config: {e}");
-                return;
-            }
-        }
-        if let Err(e) =
+        if let Err(e) = self.config.save(&self.paths.config) {
+            self.status = format!("Error saving config: {e}");
+        } else if let Err(e) =
             typesense_core::save_personalization(&self.paths.personalization, &self.perso)
         {
             self.status = format!("Error saving dictionary: {e}");
-            return;
-        }
-        #[cfg(windows)]
-        if let Err(e) = crate::win_integration::set_autostart(self.config.general.autostart) {
-            self.status = format!("Saved, but autostart update failed: {e}");
+        } else {
+            self.status = "Saved.".into();
+            #[cfg(windows)]
+            if let Err(e) = crate::win_integration::set_autostart(self.config.general.autostart) {
+                self.status = format!("Saved, but autostart update failed: {e}");
+            }
         }
     }
 
@@ -130,6 +126,10 @@ impl SettingsApp {
             "Typo correction (hoome → homme)",
         );
         ui.checkbox(
+            &mut self.config.correction.protect_english,
+            "Protect English words (don't turn \"the\" into \"thé\")",
+        );
+        ui.checkbox(
             &mut self.config.correction.undo_reverts_and_learns,
             "Backspace after a correction reverts it and never corrects it again",
         );
@@ -148,6 +148,13 @@ impl SettingsApp {
             "Enable Mode 2 (local AI) for ambiguous words",
         );
         ui.label("Runs off the typing hot path; only consulted when the dictionary is unsure.");
+        ui.label(
+            egui::RichText::new(
+                "Experimental: only works in a build compiled with --features llm.",
+            )
+            .weak()
+            .italics(),
+        );
         ui.horizontal(|ui| {
             ui.label("Local model (GGUF):");
             ui.text_edit_singleline(&mut self.config.ai.model_path);
